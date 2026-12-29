@@ -526,7 +526,7 @@
             border-color: var(--primary-bg);
         }
 
-        /* Tela de Correção: SOMENTE A RESPOSTA NO MEIO DA TELA POR 5 SEGUNDOS */
+        /* Tela de correção */
         .correction-overlay {
             display: none;
             position: fixed;
@@ -548,6 +548,17 @@
             color: var(--text-muted);
             margin: 0 0 18px;
             text-align: center;
+        }
+
+        .correction-question.pi-history {
+            width: 100%;
+            min-height: 0;
+            overflow-y: auto;
+            pointer-events: auto;
+            font-size: clamp(1.6rem, 9vw, 4.5rem);
+            font-variant-numeric: tabular-nums;
+            word-spacing: .15em;
+            line-height: 1.35;
         }
 
         .correction-big-answer {
@@ -697,7 +708,7 @@
     <div class="game-instructions">
         Modo aleatório com todos os itens da fase (exceto primos e dígitos de π, que são em ordem contínua).<br>
         Tempo de resposta: 1.5 segundos por dígito da resposta (mínimo de 1.5s).<br>
-        Em caso de erro, a resposta correta fica na tela por 5 segundos no centro.
+        Em π, a revisão dura 0,5 segundo por dígito, incluindo o próximo bloco, com mínimo de 5 segundos. Nos demais módulos, a correção dura 5 segundos.
     </div>
 
     <div id="status" aria-live="polite"></div>
@@ -753,10 +764,11 @@
         </div>
     </div>
 
-    <!-- Tela de Correção: SOMENTE A RESPOSTA NO MEIO DA TELA POR 5 SEGUNDOS -->
+    <!-- Tela de correção -->
     <div class="correction-overlay" id="correction-overlay">
         <div class="correction-question" id="corr-question"></div>
         <div class="correction-big-answer" id="corr-answer"></div>
+    </div>
 </div>
 
 <script>
@@ -769,21 +781,21 @@
  * ========================================================================== */
 
 /* --- TIMER (proporcional ao tamanho da resposta) ----------------------- */
-const SECONDS_PER_DIGIT = 1.5;      // Tempo por dígito da resposta (em segundos).
+const SECONDS_PER_DIGIT = 1.5;      // Segundos por dígito da resposta.
                                     // 1.5 => 1 dígito = 1.5s, 2 dígitos = 3s, 3 dígitos = 4.5s...
 const MIN_RESPONSE_TIME = 1500;   // Tempo mínimo de resposta em ms (teto inferior).
                                     // Garante pelo menos 1.5s mesmo para respostas de 1 dígito.
 const TICK_SOUND_SECONDS = 3;     // Quantos segundos finais tocam o "tic" do relógio.
 
 /* --- TELA DE CORREÇÃO (quando erra) ------------------------------------- */
-const CORRECTION_TIME = 5000;    // Tempo que a resposta correta fica no centro (ms).
+const CORRECTION_TIME = 5000;    // Duração padrão da correção e mínimo para π (ms).
 
 /* --- ENTRADA DE DADOS ---------------------------------------------------- */
 const MAX_INPUT_DIGITS = 20;      // Máximo de dígitos aceitos no campo de resposta.
 
 /* --- MÓDULO DE PI (sequência infinita, igual aos primos) ---------------- */
-const PI_CHUNK_DIGITS = 3;        // Quantos dígitos de π o usuário digita por questão.
-                                    // 3 => "3," + 3 dígitos (ex.: 141) e 4.5s de tempo.
+const PI_CHUNK_DIGITS = 5;        // Dígitos de π por questão (ex.: 14159 em 7,5s).
+const PI_REVIEW_SECONDS_PER_DIGIT = 0.5; // Inclui os acertos e o próximo bloco correto.
 const PI_TOTAL_DIGITS = 1000;     // Tamanho inicial do cache de dígitos de π.
                                     // O cache cresce sob demanda: a sequência é infinita.
 
@@ -1003,49 +1015,19 @@ function isPiModule() {
     return !!mod && mod.id === 'pi';
 }
 
-/** Quantos dígitos de π (após o "3,") já foram exibidos. */
+/** Quantos dígitos de π (após o "3,") já foram acertados. */
 function getPiConsumed() {
-    return Math.max(0, piCurrent.length - 1);
+    return piBlocks.length * PI_CHUNK_DIGITS;
 }
 
-/**
- * Monta a próxima questão de π.
- * A tela mostra o que já foi digitado, mas de forma compacta:
- *   - 1ª rodada: "3," (nenhum dígito digitado ainda)
- *   - 2ª rodada: "3,141" (cabe o bloco inteiro)
- *   - 3ª+ rodadas: "...592", "...653" (só o último bloco, com "..." na frente)
- * Você digita apenas o PRÓXIMO bloco de PI_CHUNK_DIGITS dígitos.
- */
+/** No cronômetro, mostra "3,", depois "3,14159", "...26535", "...89793" e assim por diante. */
 function buildPiQuestion() {
-    const consumed = getPiConsumed();
-    const need = 1 + consumed + PI_CHUNK_DIGITS;
-    const digits = getPiDigits(need);          // ex.: "3141592653"
-    const chunk = digits.slice(1 + consumed, need);
-
-    // Último bloco já exibido (o que o usuário acabou de responder).
-    const lastBlockStart = Math.max(0, consumed - PI_CHUNK_DIGITS);
-    const lastBlock = consumed > 0 ? digits.slice(1 + lastBlockStart, 1 + consumed) : '';
-
-    let question;
-    if (consumed === 0) {
-        question = '3,';                       // nada digitado ainda
-    } else if (consumed <= PI_CHUNK_DIGITS) {
-        question = `3,${digits.slice(1, 1 + consumed)}`;  // cabe o 1º bloco inteiro
-    } else {
-        question = `...${lastBlock}`;          // da 3ª rodada em diante: só o último bloco
-    }
-
+    const start = 1 + getPiConsumed();
+    const prefix = piBlocks.length > 1 ? '...' : '3,';
     return {
-        question,
-        correctAnswer: chunk
+        question: prefix + (piBlocks[piBlocks.length - 1] || ''),
+        correctAnswer: getPiDigits(start + PI_CHUNK_DIGITS).slice(start)
     };
-}
-
-/** Avança a sequência de π após um acerto. */
-function advancePi() {
-    const consumed = getPiConsumed();
-    piCurrent = '3' + getPiDigits(1 + consumed + PI_CHUNK_DIGITS).slice(1);
-    piBlockIndex++;
 }
 
 /* =====================================================================
@@ -1159,8 +1141,8 @@ const MODULES = [
             {
                 id: 'pi_infinito',
                 title: 'Sequência Infinita de Pi',
-                description: `Digite os próximos dígitos de π em ordem (3,141 -> ...592 -> ...653). Cada bloco tem ${PI_CHUNK_DIGITS} dígitos.`,
-                tips: `Mostramos o último bloco digitado ("..." indica que já existe histórico). Você digita apenas o próximo bloco de ${PI_CHUNK_DIGITS} dígitos.`,
+                description: `Digite os dígitos de π em blocos de ${PI_CHUNK_DIGITS}, na ordem em que aparecem.`,
+                tips: 'O cronômetro mostra o último bloco. Se errar ou o tempo acabar, você verá a sequência completa da rodada.',
                 buildDeck() { return []; }
             }
         ]
@@ -1369,9 +1351,8 @@ let correctionTimeoutId = null;
 // Para o modo contínuo de primos
 let primeCurrent = 2;
 
-// Para o modo contínuo de Pi (dígitos já digitados)
-let piCurrent = '3';
-let piBlockIndex = 0;
+// Blocos de π acertados na rodada, preservando os zeros à esquerda.
+let piBlocks = [];
 
 // ID da última fase personalizada selecionada (para preservar o limite digitado)
 let lastLimitPhaseId = null;
@@ -1546,8 +1527,7 @@ function startGame() {
     }
 
     if (isPiModule()) {
-        piCurrent = '3';
-        piBlockIndex = 0;
+        piBlocks = [];
     }
 
     correctionOverlay.style.display = 'none';
@@ -1585,9 +1565,8 @@ function nextQuestion() {
     deckIndex++;
 
     if (isPiModule()) {
-        // π: mostra o último bloco digitado ("..." = existe histórico antes) e cobra o próximo
         currentQuestion = buildPiQuestion();
-        arenaProgress.textContent = `Bloco ${piBlockIndex + 1}`;
+        arenaProgress.textContent = `Bloco ${piBlocks.length + 1}`;
         arenaScore.textContent = `Acertos: ${score}`;
     } else if (mod.isInfinite) {
         // Primos: formato "x ->"
@@ -1689,7 +1668,7 @@ function submitAnswer() {
 
         const mod = MODULES[currentModuleIndex];
         if (isPiModule()) {
-            advancePi();
+            piBlocks.push(currentQuestion.correctAnswer);
         } else if (mod.isInfinite) {
             primeCurrent = parseInt(currentQuestion.correctAnswer, 10);
         }
@@ -1713,10 +1692,17 @@ function handleTimeout() {
     showCenteredCorrectionAndEnd();
 }
 
-/**
- * Ao errar: mostra SOMENTE a resposta no meio da tela por 5 segundos,
- * e depois finaliza a rodada.
- */
+/** Reduz a fonte até caber na tela e permite rolagem em sequências muito longas. */
+function fitPiHistory() {
+    let size = parseFloat(getComputedStyle(corrQuestion).fontSize);
+    while (size > 16 && corrQuestion.scrollHeight > corrQuestion.clientHeight) {
+        size = Math.max(16, Math.floor(size * 0.9));
+        corrQuestion.style.fontSize = `${size}px`;
+    }
+    corrQuestion.scrollTop = corrQuestion.scrollHeight;
+}
+
+/** Mostra a correção antes de finalizar a rodada. */
 function showCenteredCorrectionAndEnd() {
     showingCorrection = true;
     if (timerAnimationId) cancelAnimationFrame(timerAnimationId);
@@ -1724,15 +1710,23 @@ function showCenteredCorrectionAndEnd() {
     arenaMainContent.style.display = 'none';
     correctionOverlay.style.display = 'flex';
 
-    corrQuestion.textContent = [currentQuestion.question, currentQuestion.sub].filter(Boolean).join(" ");
+    const isPi = isPiModule();
+    corrQuestion.classList.toggle('pi-history', isPi);
+    corrQuestion.style.fontSize = '';
+    corrQuestion.textContent = isPi
+        ? `3,${piBlocks.join(' ')}`
+        : [currentQuestion.question, currentQuestion.sub].filter(Boolean).join(' ');
     corrAnswer.textContent = currentQuestion.correctAnswer;
 
+    let correctionTime = CORRECTION_TIME;
+    if (isPi) {
+        fitPiHistory();
+        const reviewDigits = getPiConsumed() + currentQuestion.correctAnswer.length;
+        correctionTime = Math.max(CORRECTION_TIME, reviewDigits * PI_REVIEW_SECONDS_PER_DIGIT * 1000);
+    }
+
     if (correctionTimeoutId) clearTimeout(correctionTimeoutId);
-    correctionTimeoutId = setTimeout(() => {
-        if (showingCorrection && isPlaying) {
-            finishGame(false);
-        }
-    }, CORRECTION_TIME);
+    correctionTimeoutId = setTimeout(advanceFromCorrection, correctionTime);
 }
 
 function advanceFromCorrection() {
@@ -1853,7 +1847,7 @@ function finishGame(completedAll) {
 
 /**
  * Máximo de dígitos aceitos para a questão atual.
- * Em π, limita ao tamanho do bloco (ex.: 3 dígitos).
+ * Em π, limita ao tamanho do bloco configurado.
  */
 function getMaxInputLength() {
     if (isPiModule()) return PI_CHUNK_DIGITS;
