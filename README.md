@@ -9,15 +9,17 @@ Inspirado na arquitetura e simplicidade do [AbsolutePitch](https://github.com/Bi
 - **Timer Proporcional ao Tamanho da Resposta**:
   - O tempo disponível é `1.5 segundo × número de dígitos da resposta`, com mínimo de 1.5 segundo.
   - Ex.: `144` → 4.5s, `14159` → 7.5s, `1307674368000` → 19.5s.
-  - Ao errar ou esgotar o tempo, a correção fica na tela por 5 segundos nos módulos comuns. Em π, a duração depende da quantidade de dígitos em revisão.
-- **Números Primos (Em Ordem Sequencial: `x -->`)**:
-  - A pergunta exibe o primo atual seguido de seta (`2 -->`, `3 -->`, `5 -->`, `7 -->` ...) e você digita o próximo primo.
+  - Nos treinos de primos e π, a revisão dura **0,5 segundo por dígito**, com mínimo de **5 segundos**. A contagem inclui os acertos e a próxima resposta correta. Nos demais módulos, a correção dura 5 segundos.
+- **Números Primos (Em Ordem Sequencial)**:
+  - O cronômetro mostra o primo atual seguido de uma seta, como em `2 ->`, `3 ->` e `5 ->`. Digite um primo por vez.
+  - Ao errar ou esgotar o tempo, a tela de correção mostra a sequência desde o 2, com espaços entre os primos e quebras de linha conforme necessário. O próximo primo correto aparece em destaque logo abaixo.
+  - Por exemplo, se você acertar até o 17, a revisão mostra `2 3 5 7 11 13 17` e destaca **19**. São 9 dígitos acertados e mais 2 do próximo primo, o que dá **5,5 segundos** de revisão. O 2 inicial é uma pista e fica fora da contagem.
   - Continua infinitamente até errar, registrando seu recorde de sequência.
 - **Dígitos de Pi (Em Ordem Sequencial)**:
   - O cronômetro começa em `3,` e passa a mostrar o último bloco acertado, como em `3,14159`, `...26535` e `...89793`.
   - Digite os próximos **5 dígitos** em até **7,5 segundos** a cada rodada.
   - Ao errar ou esgotar o tempo, a tela de correção mostra todos os blocos acertados, como em `3,14159 26535 89793 23846`, e destaca o próximo bloco correto logo abaixo. A sequência ocupa a largura da tela e continua em novas linhas conforme necessário.
-  - A revisão dura **0,5 segundo por dígito**, com mínimo de **5 segundos**. A contagem inclui os blocos acertados e o próximo bloco correto em destaque. O `3,` inicial fica fora da contagem. Por exemplo, 20 dígitos acertados mais os 5 do próximo bloco dão 12,5 segundos de revisão.
+  - O `3,` inicial fica fora da contagem. Por exemplo, 20 dígitos acertados mais os 5 do próximo bloco dão 12,5 segundos de revisão.
   - Continua infinitamente até errar, registrando seu recorde de blocos.
   - Os dígitos são calculados com o algoritmo de Machin usando `BigInt` (precisão exata) e ficam em cache em memória, que é expandido sob demanda conforme a sequência avança.
 - **Todos os Outros Módulos em Modo Aleatório**:
@@ -73,11 +75,11 @@ As constantes de configuração ficam no início do bloco `<script>` em `MemoMat
 | `MIN_RESPONSE_TIME` | `1500` | Tempo mínimo de resposta em ms (teto inferior). |
 | `MAX_INPUT_DIGITS` | `20` | Máximo de dígitos aceitos na entrada numérica. |
 | `PI_CHUNK_DIGITS` | `5` | Dígitos de π pedidos por questão. |
-| `PI_REVIEW_SECONDS_PER_DIGIT` | `0.5` | Segundos por dígito na revisão de π, incluindo o próximo bloco. |
+| `REVIEW_SECONDS_PER_DIGIT` | `0.5` | Segundos por dígito na revisão de primos e π, incluindo a próxima resposta. |
 | `PI_TOTAL_DIGITS` | `1000` | Tamanho inicial do cache de dígitos de π (expande sob demanda). |
 | `MAX_SQUARE_BASE` | `100` | Maior base de quadrado (fase personalizada). |
 | `MAX_CUBE_BASE` | `100` | Maior base de cubo (fase personalizada). |
-| `CORRECTION_TIME` | `5000` | Duração padrão da correção e tempo mínimo de revisão de π, em ms. |
+| `CORRECTION_TIME` | `5000` | Duração padrão da correção e tempo mínimo de revisão de primos e π, em ms. |
 | `TICK_SOUND_SECONDS` | `3` | Últimos segundos com som de contagem regressiva. |
 
 ## Execução

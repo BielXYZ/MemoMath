@@ -550,7 +550,7 @@
             text-align: center;
         }
 
-        .correction-question.pi-history {
+        .correction-question.sequence-history {
             width: 100%;
             min-height: 0;
             overflow-y: auto;
@@ -708,7 +708,7 @@
     <div class="game-instructions">
         Modo aleatório com todos os itens da fase (exceto primos e dígitos de π, que são em ordem contínua).<br>
         Tempo de resposta: 1.5 segundos por dígito da resposta (mínimo de 1.5s).<br>
-        Em π, a revisão dura 0,5 segundo por dígito, incluindo o próximo bloco, com mínimo de 5 segundos. Nos demais módulos, a correção dura 5 segundos.
+        Nos treinos de primos e π, a revisão dura 0,5 segundo por dígito, incluindo a próxima resposta, com mínimo de 5 segundos. Nos demais módulos, a correção dura 5 segundos.
     </div>
 
     <div id="status" aria-live="polite"></div>
@@ -788,14 +788,14 @@ const MIN_RESPONSE_TIME = 1500;   // Tempo mínimo de resposta em ms (teto infer
 const TICK_SOUND_SECONDS = 3;     // Quantos segundos finais tocam o "tic" do relógio.
 
 /* --- TELA DE CORREÇÃO (quando erra) ------------------------------------- */
-const CORRECTION_TIME = 5000;    // Duração padrão da correção e mínimo para π (ms).
+const CORRECTION_TIME = 5000;    // Duração padrão da correção e mínimo para primos e π (ms).
+const REVIEW_SECONDS_PER_DIGIT = 0.5; // Inclui os acertos e a próxima resposta correta.
 
 /* --- ENTRADA DE DADOS ---------------------------------------------------- */
 const MAX_INPUT_DIGITS = 20;      // Máximo de dígitos aceitos no campo de resposta.
 
 /* --- MÓDULO DE PI (sequência infinita, igual aos primos) ---------------- */
 const PI_CHUNK_DIGITS = 5;        // Dígitos de π por questão (ex.: 14159 em 7,5s).
-const PI_REVIEW_SECONDS_PER_DIGIT = 0.5; // Inclui os acertos e o próximo bloco correto.
 const PI_TOTAL_DIGITS = 1000;     // Tamanho inicial do cache de dígitos de π.
                                     // O cache cresce sob demanda: a sequência é infinita.
 
@@ -928,6 +928,12 @@ function shuffle(array) {
 }
 
 /* Primos Dinâmicos Infinitos */
+const FIRST_PRIME = 2;
+
+function getCurrentPrime() {
+    return sequenceAnswers.length ? Number(sequenceAnswers[sequenceAnswers.length - 1]) : FIRST_PRIME;
+}
+
 function isPrime(num) {
     if (num < 2) return false;
     if (num === 2 || num === 3) return true;
@@ -1017,15 +1023,15 @@ function isPiModule() {
 
 /** Quantos dígitos de π (após o "3,") já foram acertados. */
 function getPiConsumed() {
-    return piBlocks.length * PI_CHUNK_DIGITS;
+    return sequenceAnswers.length * PI_CHUNK_DIGITS;
 }
 
 /** No cronômetro, mostra "3,", depois "3,14159", "...26535", "...89793" e assim por diante. */
 function buildPiQuestion() {
     const start = 1 + getPiConsumed();
-    const prefix = piBlocks.length > 1 ? '...' : '3,';
+    const prefix = sequenceAnswers.length > 1 ? '...' : '3,';
     return {
-        question: prefix + (piBlocks[piBlocks.length - 1] || ''),
+        question: prefix + (sequenceAnswers[sequenceAnswers.length - 1] || ''),
         correctAnswer: getPiDigits(start + PI_CHUNK_DIGITS).slice(start)
     };
 }
@@ -1127,8 +1133,8 @@ const MODULES = [
             {
                 id: 'primos_infinito',
                 title: 'Sequência Infinita de Primos',
-                description: 'Digite o próximo número primo em ordem (2 -> 3, 3 -> 5, 5 -> 7...) até errar.',
-                tips: 'Este módulo é em ordem contínua. O tempo cresce com o número de dígitos.',
+                description: 'Digite o próximo número primo da sequência, começando depois do 2.',
+                tips: 'O cronômetro mostra o primo atual. Se errar ou o tempo acabar, você verá a sequência completa da rodada e o próximo primo em destaque.',
                 buildDeck() { return []; }
             }
         ]
@@ -1348,11 +1354,8 @@ let questionStartTime = 0;
 let timerAnimationId = null;
 let correctionTimeoutId = null;
 
-// Para o modo contínuo de primos
-let primeCurrent = 2;
-
-// Blocos de π acertados na rodada, preservando os zeros à esquerda.
-let piBlocks = [];
+// Respostas certas da sequência atual, em texto para preservar os zeros de π.
+let sequenceAnswers = [];
 
 // ID da última fase personalizada selecionada (para preservar o limite digitado)
 let lastLimitPhaseId = null;
@@ -1514,20 +1517,13 @@ function startGame() {
     responseTimes = [];
     statusDiv.innerHTML = '';
 
-    if (mod.isInfinite) {
-        // Primos em ordem sequencial
-        primeCurrent = 2;
-        deckIndex = 0;
-    } else {
+    sequenceAnswers = [];
+    deckIndex = 0;
+    if (!mod.isInfinite) {
         // Módulos com fase personalizada usam o limite digitado pelo usuário.
         const useLimit = ph.isLimited ? getSelectedLimit() : null;
         // Todos os outros módulos em MODO ALEATÓRIO (embaralhado)
         currentDeck = shuffle(ph.buildDeck(useLimit));
-        deckIndex = 0;
-    }
-
-    if (isPiModule()) {
-        piBlocks = [];
     }
 
     correctionOverlay.style.display = 'none';
@@ -1566,10 +1562,11 @@ function nextQuestion() {
 
     if (isPiModule()) {
         currentQuestion = buildPiQuestion();
-        arenaProgress.textContent = `Bloco ${piBlocks.length + 1}`;
+        arenaProgress.textContent = `Bloco ${sequenceAnswers.length + 1}`;
         arenaScore.textContent = `Acertos: ${score}`;
     } else if (mod.isInfinite) {
         // Primos: formato "x ->"
+        const primeCurrent = getCurrentPrime();
         const targetNext = getNextPrime(primeCurrent);
         currentQuestion = {
             question: `${primeCurrent} ->`,
@@ -1666,11 +1663,8 @@ function submitAnswer() {
         numericInput.classList.add('correct');
         playCorrectSound();
 
-        const mod = MODULES[currentModuleIndex];
-        if (isPiModule()) {
-            piBlocks.push(currentQuestion.correctAnswer);
-        } else if (mod.isInfinite) {
-            primeCurrent = parseInt(currentQuestion.correctAnswer, 10);
+        if (MODULES[currentModuleIndex].isInfinite) {
+            sequenceAnswers.push(currentQuestion.correctAnswer);
         }
 
         setTimeout(nextQuestion, 80);
@@ -1693,7 +1687,7 @@ function handleTimeout() {
 }
 
 /** Reduz a fonte até caber na tela e permite rolagem em sequências muito longas. */
-function fitPiHistory() {
+function fitSequenceHistory() {
     let size = parseFloat(getComputedStyle(corrQuestion).fontSize);
     while (size > 16 && corrQuestion.scrollHeight > corrQuestion.clientHeight) {
         size = Math.max(16, Math.floor(size * 0.9));
@@ -1710,19 +1704,25 @@ function showCenteredCorrectionAndEnd() {
     arenaMainContent.style.display = 'none';
     correctionOverlay.style.display = 'flex';
 
-    const isPi = isPiModule();
-    corrQuestion.classList.toggle('pi-history', isPi);
+    const showHistory = MODULES[currentModuleIndex].isInfinite;
+    corrQuestion.classList.toggle('sequence-history', showHistory);
     corrQuestion.style.fontSize = '';
-    corrQuestion.textContent = isPi
-        ? `3,${piBlocks.join(' ')}`
-        : [currentQuestion.question, currentQuestion.sub].filter(Boolean).join(' ');
     corrAnswer.textContent = currentQuestion.correctAnswer;
 
     let correctionTime = CORRECTION_TIME;
-    if (isPi) {
-        fitPiHistory();
-        const reviewDigits = getPiConsumed() + currentQuestion.correctAnswer.length;
-        correctionTime = Math.max(CORRECTION_TIME, reviewDigits * PI_REVIEW_SECONDS_PER_DIGIT * 1000);
+    if (showHistory) {
+        corrQuestion.textContent = isPiModule()
+            ? `3,${sequenceAnswers.join(' ')}`
+            : [FIRST_PRIME, ...sequenceAnswers].join(' ');
+        fitSequenceHistory();
+
+        // O 2 inicial e o "3," de π são pistas e ficam fora da contagem.
+        const reviewDigits = sequenceAnswers.reduce(
+            (total, answer) => total + answer.length, currentQuestion.correctAnswer.length
+        );
+        correctionTime = Math.max(CORRECTION_TIME, reviewDigits * REVIEW_SECONDS_PER_DIGIT * 1000);
+    } else {
+        corrQuestion.textContent = [currentQuestion.question, currentQuestion.sub].filter(Boolean).join(' ');
     }
 
     if (correctionTimeoutId) clearTimeout(correctionTimeoutId);
@@ -1812,7 +1812,7 @@ function finishGame(completedAll) {
                     </tr>
                 </table>
                 <p style="font-size: .95rem; color: var(--text-muted); margin: 10px 0;">
-                    Você parou no primo ${primeCurrent}. Treine novamente para superar seu recorde!
+                    Você parou no primo ${getCurrentPrime()}. Treine novamente para superar seu recorde!
                 </p>
             </div>
         `;
